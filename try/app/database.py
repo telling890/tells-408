@@ -142,6 +142,21 @@ def init_db() -> None:
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS topic_book_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+                book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                bookmark_id INTEGER REFERENCES book_bookmarks(id) ON DELETE SET NULL,
+                page_number INTEGER NOT NULL DEFAULT 1,
+                label TEXT NOT NULL DEFAULT '',
+                match_score INTEGER NOT NULL DEFAULT 0,
+                match_reason TEXT NOT NULL DEFAULT '',
+                is_primary INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(topic_id, book_id, bookmark_id)
+            );
+
             CREATE TABLE IF NOT EXISTS topic_progress (
                 topic_id INTEGER PRIMARY KEY REFERENCES topics(id) ON DELETE CASCADE,
                 status TEXT NOT NULL DEFAULT 'not_started',
@@ -181,6 +196,8 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_resources_topic ON resources(topic_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_books_subject ON books(subject_id, sort_order);
             CREATE INDEX IF NOT EXISTS idx_bookmarks_book ON book_bookmarks(book_id, sort_order);
+            CREATE INDEX IF NOT EXISTS idx_topic_book_links_topic ON topic_book_links(topic_id, is_primary DESC, match_score DESC);
+            CREATE INDEX IF NOT EXISTS idx_topic_book_links_book ON topic_book_links(book_id, page_number);
             CREATE INDEX IF NOT EXISTS idx_attempts_question ON question_attempts(question_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_attempts_topic ON question_attempts(topic_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_events_created ON study_events(created_at);

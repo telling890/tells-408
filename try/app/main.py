@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .book_indexer import BOOK_DIR, index_books
+from .book_indexer import BOOK_DIR, index_books, link_topics_to_books
 from .database import get_connection, init_db, json_dump, row_to_dict, rows_to_dicts
 from .seed import seed_default_content
 
@@ -108,6 +108,8 @@ async def lifespan(_: FastAPI):
                 index_books(conn)
             except RuntimeError:
                 pass
+        elif conn.execute("SELECT COUNT(*) FROM topic_book_links").fetchone()[0] == 0:
+            link_topics_to_books(conn)
     yield
 
 
@@ -215,7 +217,8 @@ def catalog() -> dict[str, Any]:
                         """
                         SELECT t.*,
                                (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id) AS question_count,
-                               (SELECT COUNT(*) FROM resources r WHERE r.topic_id = t.id) AS resource_count
+                               (SELECT COUNT(*) FROM resources r WHERE r.topic_id = t.id) AS resource_count,
+                               (SELECT COUNT(*) FROM topic_book_links tbl WHERE tbl.topic_id = t.id) AS book_link_count
                         FROM topics t
                         WHERE t.chapter_id = ?
                         ORDER BY t.sort_order, t.id
@@ -266,6 +269,20 @@ def topic_detail(topic_id: int) -> dict[str, Any]:
                 (topic_id,),
             ).fetchall()
         )
+        topic["book_links"] = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT tbl.*, b.title AS book_title, b.filename, b.page_count,
+                       bm.title AS bookmark_title, bm.parent_path, bm.level
+                FROM topic_book_links tbl
+                JOIN books b ON b.id = tbl.book_id
+                LEFT JOIN book_bookmarks bm ON bm.id = tbl.bookmark_id
+                WHERE tbl.topic_id = ?
+                ORDER BY tbl.is_primary DESC, tbl.match_score DESC, tbl.id
+                """,
+                (topic_id,),
+            ).fetchall()
+        )
     return topic
 
 
@@ -308,6 +325,55 @@ def search(q: str = "") -> dict[str, Any]:
             ).fetchall()
         )
     return {"topics": topics, "questions": questions}
+
+
+@app.get("/api/study/random-topic")
+def random_topic(subject_id: int | None = None, unfinished: bool = True) -> dict[str, Any]:
+    params: list[Any] = []
+    clauses: list[str] = []
+    if subject_id is not None:
+        clauses.append("s.id = ?")
+        params.append(subject_id)
+    if unfinished:
+        clauses.append("COALESCE(tp.status, 'not_started') != 'completed'")
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    def pick(conn, sql_where: str, sql_params: list[Any]):
+        return row_to_dict(
+            conn.execute(
+                f"""
+                SELECT t.*, c.title AS chapter_title, s.id AS subject_id,
+                       s.name AS subject_name, s.color AS subject_color,
+                       tbl.book_id AS primary_book_id,
+                       tbl.bookmark_id AS primary_bookmark_id,
+                       tbl.page_number AS primary_page_number,
+                       tbl.label AS primary_bookmark_label
+                FROM topics t
+                JOIN chapters c ON c.id = t.chapter_id
+                JOIN subjects s ON s.id = c.subject_id
+                LEFT JOIN topic_progress tp ON tp.topic_id = t.id
+                LEFT JOIN topic_book_links tbl ON tbl.topic_id = t.id AND tbl.is_primary = 1
+                {sql_where}
+                ORDER BY RANDOM()
+                LIMIT 1
+                """,
+                sql_params,
+            ).fetchone()
+        )
+
+    with get_connection() as conn:
+        topic = pick(conn, where_sql, params)
+        if topic is None and unfinished:
+            fallback_clauses = []
+            fallback_params: list[Any] = []
+            if subject_id is not None:
+                fallback_clauses.append("s.id = ?")
+                fallback_params.append(subject_id)
+            fallback_where = f"WHERE {' AND '.join(fallback_clauses)}" if fallback_clauses else ""
+            topic = pick(conn, fallback_where, fallback_params)
+    if topic is None:
+        raise HTTPException(status_code=404, detail="没有可学习的考点")
+    return {"topic": topic}
 
 
 @app.get("/api/questions")
@@ -408,7 +474,12 @@ def book_file(book_id: int) -> FileResponse:
     book_root = BOOK_DIR.resolve()
     if not pdf_path.is_file() or not pdf_path.is_relative_to(book_root):
         raise HTTPException(status_code=404, detail="文件不存在")
-    return FileResponse(pdf_path, media_type="application/pdf", filename=book["filename"])
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=book["filename"],
+        content_disposition_type="inline",
+    )
 
 
 @app.get("/api/progress")
@@ -734,6 +805,7 @@ def export_data() -> dict[str, Any]:
             "resources": rows_to_dicts(conn.execute("SELECT * FROM resources ORDER BY topic_id, sort_order, id").fetchall()),
             "books": rows_to_dicts(conn.execute("SELECT * FROM books ORDER BY subject_id, sort_order, id").fetchall()),
             "book_bookmarks": rows_to_dicts(conn.execute("SELECT * FROM book_bookmarks ORDER BY book_id, sort_order, id").fetchall()),
+            "topic_book_links": rows_to_dicts(conn.execute("SELECT * FROM topic_book_links ORDER BY topic_id, is_primary DESC, match_score DESC").fetchall()),
             "topic_progress": rows_to_dicts(conn.execute("SELECT * FROM topic_progress ORDER BY updated_at DESC").fetchall()),
             "question_attempts": rows_to_dicts(conn.execute("SELECT * FROM question_attempts ORDER BY created_at DESC").fetchall()),
         }
@@ -1026,6 +1098,11 @@ def delete_resource(resource_id: int) -> dict[str, bool]:
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/reader", include_in_schema=False)
+def reader() -> FileResponse:
+    return FileResponse(STATIC_DIR / "reader.html")
 
 
 @app.get("/{path:path}", include_in_schema=False)
