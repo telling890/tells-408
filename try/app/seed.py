@@ -5,6 +5,18 @@ import sqlite3
 from .database import json_dump
 
 
+SORTING_LAB_URL = "https://telling890.github.io/structure-lab/"
+SORTING_LABS = (
+    ("直接插入排序", "insertion-sort"),
+    ("简单选择排序", "selection-sort"),
+    ("希尔排序", "shell-sort"),
+    ("基数排序", "radix-sort"),
+    ("冒泡排序", "sorting"),
+    ("快速排序", "quick-sort"),
+    ("归并排序", "merge-sort"),
+    ("堆排序", "heap-sort"),
+)
+
 COURSE_SEED = [
     {
         "name": "数据结构",
@@ -676,4 +688,25 @@ def seed_default_content(conn: sqlite3.Connection) -> None:
                             1,
                         ),
                     )
+
+
+def seed_sorting_resources(conn: sqlite3.Connection) -> None:
+    """为内排考点补充实验链接，已存在的同 URL 资源不重复插入。"""
+    conn.executemany(
+        """
+        INSERT INTO resources (topic_id, title, url, kind, note, sort_order)
+        SELECT t.id, :title, :url, 'link', '自定义数据，单步手推排序。', :sort_order
+        FROM topics t
+        JOIN chapters c ON c.id = t.chapter_id
+        JOIN subjects s ON s.id = c.subject_id
+        WHERE s.slug = 'data-structure' AND c.title = '查找与排序' AND t.title = '内部排序'
+          AND NOT EXISTS (
+              SELECT 1 FROM resources r WHERE r.topic_id = t.id AND r.url = :url
+          )
+        """,
+        (
+            {"title": title, "url": f"{SORTING_LAB_URL}#{anchor}", "sort_order": index}
+            for index, (title, anchor) in enumerate(SORTING_LABS, start=2)
+        ),
+    )
 

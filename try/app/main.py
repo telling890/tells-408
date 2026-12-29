@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from .book_indexer import BOOK_DIR, index_books, link_topics_to_books
 from .database import get_connection, init_db, json_dump, row_to_dict, rows_to_dicts
-from .seed import seed_default_content
+from .seed import seed_default_content, seed_sorting_resources
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -103,6 +103,7 @@ async def lifespan(_: FastAPI):
     init_db()
     with get_connection() as conn:
         seed_default_content(conn)
+        seed_sorting_resources(conn)
         if conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] == 0:
             try:
                 index_books(conn)
