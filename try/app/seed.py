@@ -5,7 +5,7 @@ import sqlite3
 from .database import json_dump
 
 
-SORTING_LAB_URL = "https://telling890.github.io/structure-lab/"
+LAB_URL = "https://telling890.github.io/structure-lab/"
 SORTING_LABS = (
     ("直接插入排序", "insertion-sort"),
     ("简单选择排序", "selection-sort"),
@@ -15,6 +15,32 @@ SORTING_LABS = (
     ("快速排序", "quick-sort"),
     ("归并排序", "merge-sort"),
     ("堆排序", "heap-sort"),
+    ("折半插入排序", "binary-insertion"),
+    ("双向冒泡排序", "cocktail-sort"),
+)
+
+LABS_BY_TOPIC = (
+    ("绪论与复杂度", "抽象数据类型与存储结构", (("数据结构合集目录", "collection"),)),
+    ("线性结构", "顺序表与链表", (
+        ("数组与顺序表", "array"), ("单链表", "linked"), ("链表的建立与编辑", "linked-edit"), ("双向与循环链表", "list-links"),
+    )),
+    ("线性结构", "栈、队列与递归", (("栈", "stack"), ("队列", "queue"), ("表达式转换与求值", "expression"))),
+    ("树与二叉树", "二叉树遍历与线索二叉树", (
+        ("树与完全二叉树", "tree-properties"), ("二叉树的存储", "tree-storage"), ("二叉树遍历", "traversal"),
+        ("二叉树还原", "rebuild"), ("线索二叉树", "threaded-tree"),
+    )),
+    ("树与二叉树", "哈夫曼树、树与森林", (
+        ("哈夫曼树与编码", "huffman"), ("树与森林的转换", "forest"), ("并查集", "union-find"),
+    )),
+    ("图", "图的存储与遍历", (("图的存储", "graph-storage"), ("图的遍历", "graph"))),
+    ("图", "最短路径、最小生成树与拓扑排序", (
+        ("最短路径", "shortest-path"), ("最小生成树", "mst"), ("拓扑排序", "topological"), ("AOE 网与关键路径", "critical-path"),
+    )),
+    ("查找与排序", "查找结构", (
+        ("顺序查找与折半查找", "search"), ("二叉搜索树", "tree"), ("搜索树删除与检验", "bst-edit"), ("AVL 树", "avl"),
+        ("红黑树", "red-black"), ("B 树", "b-tree"), ("B+ 树与区间查找", "b-plus"), ("哈希表", "hash"),
+    )),
+    ("查找与排序", "内部排序", SORTING_LABS),
 )
 
 COURSE_SEED = [
@@ -690,23 +716,24 @@ def seed_default_content(conn: sqlite3.Connection) -> None:
                     )
 
 
-def seed_sorting_resources(conn: sqlite3.Connection) -> None:
-    """为内排考点补充实验链接，已存在的同 URL 资源不重复插入。"""
+def seed_lab_resources(conn: sqlite3.Connection) -> None:
+    """补充数据结构实验链接，已存在的同 URL 资源不重复插入。"""
     conn.executemany(
         """
         INSERT INTO resources (topic_id, title, url, kind, note, sort_order)
-        SELECT t.id, :title, :url, 'link', '自定义数据，单步手推排序。', :sort_order
+        SELECT t.id, :title, :url, 'link', '结构实验室：结合课程视频，单步查看过程。', :sort_order
         FROM topics t
         JOIN chapters c ON c.id = t.chapter_id
         JOIN subjects s ON s.id = c.subject_id
-        WHERE s.slug = 'data-structure' AND c.title = '查找与排序' AND t.title = '内部排序'
+        WHERE s.slug = 'data-structure' AND c.title = :chapter AND t.title = :topic
           AND NOT EXISTS (
               SELECT 1 FROM resources r WHERE r.topic_id = t.id AND r.url = :url
           )
         """,
         (
-            {"title": title, "url": f"{SORTING_LAB_URL}#{anchor}", "sort_order": index}
-            for index, (title, anchor) in enumerate(SORTING_LABS, start=2)
+            {"chapter": chapter, "topic": topic, "title": title, "url": f"{LAB_URL}#{anchor}", "sort_order": index}
+            for chapter, topic, labs in LABS_BY_TOPIC
+            for index, (title, anchor) in enumerate(labs, start=2)
         ),
     )
 
