@@ -3,15 +3,19 @@
 
 ## 打开网页
 
-[直接打开 408 学习系统](https://telling890.github.io/structure-lab/)。四科共 40 个考点、80 道考点选择练习、14 道原有自测题和 69 个互动实验。
+[直接打开 408 学习系统](https://telling890.github.io/structure-lab/)。四科共 40 个考点、84 道选择题、32 道计算题、16 道综合题、14 道原有自测题和 69 个互动实验。
 
 [打开四科练习](https://telling890.github.io/structure-lab/#practice)，也可从任一考点进入对应题组。系统提供判题解析、记录和错题重做。
 
-考点、学习目标与原有自测题来自 `try/app/seed.py`。新增原创练习在 `study-questions.json`，按科目、章节、考点编号与考点对应。
+[打开模拟卷](https://telling890.github.io/structure-lab/#mock)。两套原创卷均为 40 道单选加 7 道综合题，150 分，默认计时 180 分钟。客观部分自动评分，书写部分按评分点自评。
+
+考点、学习目标与原有自测题来自 `try/app/seed.py`。原创选择题在 `study-questions.json`，计算题、综合题和组卷定义在 `study-written.json`，均按考点编号关联。
 
 ## 数据结构合集与实验
 
-[打开完整目录](https://telling890.github.io/structure-lab/#collection)。目录收录蓝不过海呀的 69 个分集，按线性表、树、图、查找、排序、常见题型分组，每集链接到原视频和对应实验。站点共有 39 个可操作实验。
+[打开完整目录](https://telling890.github.io/structure-lab/#collection)。目录收录蓝不过海呀的 69 个分集，按线性表、树、图、查找、排序、常见题型分组，每集链接到原视频和对应实验。站点有 39 个数据结构实验和 30 个其余三科的实验。
+
+四科考点的解题步骤、常见失分点与视频索引在 [study-guides.json](study-guides.json)，同步至 [408 复习网页](https://telling890.github.io/structure-lab/#review)。
 
 | 复习主题 | 代表实验 |
 | --- | --- |
