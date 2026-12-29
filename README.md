@@ -3,7 +3,11 @@
 
 ## 打开网页
 
-[直接打开 408 复习与结构实验室](https://telling890.github.io/structure-lab/)。在同一网页切换四科、查看考点和自测题，并从数据结构考点直接进入实验。
+[直接打开 408 学习系统](https://telling890.github.io/structure-lab/)。四科共 40 个考点、80 道考点选择练习、14 道原有自测题和 69 个互动实验。
+
+[打开四科练习](https://telling890.github.io/structure-lab/#practice)，也可从任一考点进入对应题组。系统提供判题解析、记录和错题重做。
+
+考点、学习目标与原有自测题来自 `try/app/seed.py`。新增原创练习在 `study-questions.json`，按科目、章节、考点编号与考点对应。
 
 ## 数据结构合集与实验
 

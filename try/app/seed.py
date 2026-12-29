@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import sqlite3
 
 from .database import json_dump
@@ -42,6 +44,45 @@ LABS_BY_TOPIC = (
     )),
     ("查找与排序", "内部排序", SORTING_LABS),
 )
+
+SYSTEM_LABS = {
+    "computer-organization": (
+        ("定点数、补码与溢出", "补码加减与溢出", "co-twos"),
+        ("浮点数与数据校验", "单精度与数据校验", "co-float-check"),
+        ("Cache 映射与命中率", "Cache 映射与平均访问时间", "co-cache"),
+        ("主存、虚拟存储与磁盘", "TLB 与磁盘访问时间", "co-memory"),
+        ("指令格式与寻址方式", "指令格式与寻址", "co-addressing"),
+        ("机器指令执行过程", "取指、译码与执行", "co-instruction"),
+        ("数据通路与控制器", "单周期数据通路", "co-datapath"),
+        ("指令流水线", "五级流水线与 RAW 冒险", "co-pipeline"),
+        ("总线结构与性能", "总线仲裁与带宽", "co-bus"),
+        ("中断与 DMA", "程序查询、中断与 DMA", "co-dma"),
+    ),
+    "operating-system": (
+        ("进程状态与线程", "进程五状态转换", "os-process"),
+        ("处理机调度", "CPU 调度与周转时间", "os-scheduling"),
+        ("信号量与经典同步问题", "信号量与生产者消费者", "os-semaphore"),
+        ("死锁与银行家算法", "银行家算法", "os-banker"),
+        ("分页、分段与地址转换", "分页与分段地址转换", "os-address"),
+        ("虚拟内存与页面置换", "页面置换", "os-page"),
+        ("文件组织与目录", "目录与 inode", "os-directory"),
+        ("外存分配与空闲空间管理", "外存分配与位示图", "os-blocks"),
+        ("I/O 控制与缓冲", "单缓冲、双缓冲与循环缓冲", "os-buffer"),
+        ("磁盘调度算法", "磁盘调度", "os-disk"),
+    ),
+    "computer-network": (
+        ("网络体系结构与性能指标", "分组转发与端到端时延", "net-delay"),
+        ("物理层编码与传输介质", "物理层波形与速率上界", "net-physical"),
+        ("差错控制与滑动窗口", "CRC 与滑动窗口", "net-window"),
+        ("以太网、交换与 VLAN", "交换机自学习与 VLAN", "net-switch"),
+        ("IP 地址、子网与 CIDR", "IPv4 子网与 CIDR", "net-cidr"),
+        ("路由协议与网络层辅助协议", "最长前缀匹配与 ARP", "net-route"),
+        ("UDP、TCP 与可靠传输", "UDP、TCP 与序号重传", "net-transport"),
+        ("流量控制与拥塞控制", "流量控制与拥塞控制", "net-congestion"),
+        ("DNS 与 HTTP", "DNS、HTTP 与连接复用", "net-dns-http"),
+        ("邮件、FTP 与常见应用协议", "邮件与 FTP 的通道", "net-application"),
+    ),
+}
 
 COURSE_SEED = [
     {
@@ -717,7 +758,17 @@ def seed_default_content(conn: sqlite3.Connection) -> None:
 
 
 def seed_lab_resources(conn: sqlite3.Connection) -> None:
-    """补充数据结构实验链接，已存在的同 URL 资源不重复插入。"""
+    """补充四科实验链接，已存在的同 URL 资源不重复插入。"""
+    links = [
+        ("data-structure", chapter, topic, title, anchor, index)
+        for chapter, topic, labs in LABS_BY_TOPIC
+        for index, (title, anchor) in enumerate(labs, start=2)
+    ]
+    links.extend(
+        (slug, None, topic, title, anchor, 2)
+        for slug, labs in SYSTEM_LABS.items()
+        for topic, title, anchor in labs
+    )
     conn.executemany(
         """
         INSERT INTO resources (topic_id, title, url, kind, note, sort_order)
@@ -725,15 +776,47 @@ def seed_lab_resources(conn: sqlite3.Connection) -> None:
         FROM topics t
         JOIN chapters c ON c.id = t.chapter_id
         JOIN subjects s ON s.id = c.subject_id
-        WHERE s.slug = 'data-structure' AND c.title = :chapter AND t.title = :topic
+        WHERE s.slug = :slug AND (:chapter IS NULL OR c.title = :chapter) AND t.title = :topic
           AND NOT EXISTS (
               SELECT 1 FROM resources r WHERE r.topic_id = t.id AND r.url = :url
           )
         """,
         (
-            {"chapter": chapter, "topic": topic, "title": title, "url": f"{LAB_URL}#{anchor}", "sort_order": index}
-            for chapter, topic, labs in LABS_BY_TOPIC
-            for index, (title, anchor) in enumerate(labs, start=2)
+            {"slug": slug, "chapter": chapter, "topic": topic, "title": title, "url": f"{LAB_URL}#{anchor}", "sort_order": index}
+            for slug, chapter, topic, title, anchor, index in links
         ),
     )
+
+
+def seed_study_questions(conn: sqlite3.Connection) -> None:
+    """把考点练习补到题库，不覆盖已有练习或手工修订。"""
+    path = Path(__file__).resolve().parents[2] / "study-questions.json"
+    questions = json.loads(path.read_text(encoding="utf-8"))
+    for subject in COURSE_SEED:
+        slug = subject["slug"]
+        for chapter_index, chapter in enumerate(subject["chapters"], 1):
+            for topic_index, topic in enumerate(chapter["topics"], 1):
+                key = f"{slug}-{chapter_index}-{topic_index}"
+                for index, (stem, options, explanation) in enumerate(questions.get(key, []), 1):
+                    answer_at = (chapter_index + topic_index + index) % len(options)
+                    presented = list(options)
+                    presented[0], presented[answer_at] = presented[answer_at], presented[0]
+                    conn.execute(
+                        """
+                        INSERT INTO questions (topic_id, type, stem, options_json, answer, explanation, tags_json, source, sort_order)
+                        SELECT t.id, 'single_choice', :stem, :options, :answer, :explanation, t.tags_json, :source, :sort_order
+                        FROM topics t
+                        JOIN chapters c ON c.id = t.chapter_id
+                        JOIN subjects s ON s.id = c.subject_id
+                        WHERE s.slug = :slug AND c.title = :chapter AND t.title = :topic
+                          AND NOT EXISTS (
+                              SELECT 1 FROM questions q WHERE q.topic_id = t.id AND q.source = :source
+                          )
+                        """,
+                        {
+                            "slug": slug, "chapter": chapter["title"], "topic": topic["title"],
+                            "stem": stem, "options": json_dump(presented), "answer": options[0], "explanation": explanation,
+                            "source": f"tells-408-practice/{key}-{index}", "sort_order": index + 1,
+                        },
+                    )
 
