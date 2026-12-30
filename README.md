@@ -3,7 +3,7 @@
 
 ## 打开网页
 
-[直接打开 408 学习系统](https://telling890.github.io/structure-lab/)。四科共 40 个考点、84 道选择题、32 道计算题、16 道综合题、14 道原有自测题和 69 个互动实验。
+[从 tells-408 GitHub Pages 打开 408 学习系统](https://telling890.github.io/tells-408/)，页面会自动进入[统一复习系统](https://telling890.github.io/structure-lab/)。四科共 40 个考点、84 道选择题、32 道计算题、16 道综合题、14 道原有自测题和 69 个互动实验。
 
 [打开四科练习](https://telling890.github.io/structure-lab/#practice)，也可从任一考点进入对应题组。系统提供判题解析、记录和错题重做。
 
